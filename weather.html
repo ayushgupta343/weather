@@ -1,0 +1,663 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atmos - Weather</title>
+
+    <style>
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            min-height: 100vh;
+            color: white;
+            background: #101827;
+            overflow-x: hidden;
+        }
+
+        /* Video Background */
+
+        #weather-video {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: -3;
+            opacity: 0;
+            transition: opacity 1.5s ease;
+        }
+
+        #weather-video.active {
+            opacity: 1;
+        }
+
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(
+                180deg,
+                rgba(5, 12, 25, 0.25),
+                rgba(5, 12, 25, 0.65)
+            );
+            z-index: -2;
+        }
+
+        /* Wind Effect */
+
+        .wind-effect {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: -1;
+            opacity: 0;
+            transition: opacity 1s;
+            background: repeating-linear-gradient(
+                170deg,
+                transparent 0px,
+                transparent 75px,
+                rgba(255,255,255,0.13) 77px,
+                transparent 79px
+            );
+            animation: windMove 2s linear infinite;
+        }
+
+        .wind-effect.active {
+            opacity: 0.5;
+        }
+
+        @keyframes windMove {
+            from {
+                background-position: 0 0;
+            }
+            to {
+                background-position: 200px 100px;
+            }
+        }
+
+        /* Main Layout */
+
+        .container {
+            width: 100%;
+            max-width: 1100px;
+            margin: auto;
+            padding: 35px 25px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            font-size: 25px;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+
+        .logo span {
+            color: #9edcff;
+        }
+
+        .status {
+            font-size: 13px;
+            color: #ddd;
+        }
+
+        /* Search */
+
+        .search {
+            display: flex;
+            gap: 10px;
+            margin-top: 45px;
+            max-width: 430px;
+        }
+
+        .search input {
+            flex: 1;
+            min-width: 0;
+            padding: 15px;
+            border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.3);
+            outline: none;
+            background: rgba(255,255,255,0.15);
+            color: white;
+            backdrop-filter: blur(15px);
+            font-size: 15px;
+        }
+
+        .search input::placeholder {
+            color: #eee;
+        }
+
+        .search button {
+            border: none;
+            padding: 0 22px;
+            border-radius: 30px;
+            background: white;
+            color: #172033;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .search button:hover {
+            background: #bde7ff;
+        }
+
+        /* Weather Information */
+
+        .weather-main {
+            margin-top: 45px;
+        }
+
+        .location {
+            font-size: 25px;
+            font-weight: 500;
+        }
+
+        .description {
+            margin-top: 10px;
+            color: #e5e7eb;
+            font-size: 17px;
+        }
+
+        .temperature {
+            font-size: clamp(75px, 13vw, 115px);
+            font-weight: 300;
+            margin: 15px 0;
+            letter-spacing: -5px;
+        }
+
+        .temperature span {
+            font-size: 45px;
+            vertical-align: top;
+        }
+
+        /* Details Cards */
+
+        .details {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-top: 40px;
+        }
+
+        .card {
+            padding: 22px;
+            border-radius: 20px;
+            background: rgba(255,255,255,0.13);
+            border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(15px);
+        }
+
+        .card .label {
+            font-size: 13px;
+            color: #ddd;
+        }
+
+        .card .value {
+            font-size: 23px;
+            font-weight: bold;
+            margin-top: 12px;
+        }
+
+        /* Footer */
+
+        footer {
+            margin-top: 45px;
+            font-size: 12px;
+            color: #ddd;
+            text-align: center;
+        }
+
+        #message {
+            margin-top: 15px;
+            font-size: 14px;
+        }
+
+        /* Mobile */
+
+        @media(max-width: 600px) {
+
+            .container {
+                padding: 25px 18px;
+            }
+
+            .details {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .card {
+                padding: 16px;
+            }
+
+            .card .value {
+                font-size: 19px;
+            }
+
+            .search {
+                margin-top: 35px;
+            }
+
+        }
+
+    </style>
+</head>
+
+<body>
+
+    <!-- Video Background -->
+
+    <video id="weather-video"
+           autoplay muted loop playsinline>
+    </video>
+
+    <div class="overlay"></div>
+
+    <div class="wind-effect" id="wind-effect"></div>
+
+    <div class="container">
+
+        <div>
+
+            <header>
+
+                <div class="logo">
+                    ATMOS<span>.</span>
+                </div>
+
+                <div class="status">
+                    LIVE WEATHER
+                </div>
+
+            </header>
+
+            <!-- Search -->
+
+            <div class="search">
+
+                <input type="text"
+                       id="city"
+                       placeholder="Search city..."
+                       autocomplete="off">
+
+                <button onclick="getWeather()">
+                    Search
+                </button>
+
+            </div>
+
+            <!-- Main Weather -->
+
+            <section class="weather-main">
+
+                <div class="location" id="location">
+                    Welcome to Atmos
+                </div>
+
+                <div class="description" id="description">
+                    Search a city to see its weather
+                </div>
+
+                <div class="temperature" id="temperature">
+                    --<span>°</span>
+                </div>
+
+            </section>
+
+            <!-- Weather Details -->
+
+            <section class="details">
+
+                <div class="card">
+
+                    <div class="label">
+                        Wind Speed
+                    </div>
+
+                    <div class="value" id="wind">
+                        -- km/h
+                    </div>
+
+                </div>
+
+                <div class="card">
+
+                    <div class="label">
+                        Wind Direction
+                    </div>
+
+                    <div class="value" id="direction">
+                        --
+                    </div>
+
+                </div>
+
+                <div class="card">
+
+                    <div class="label">
+                        Weather
+                    </div>
+
+                    <div class="value" id="condition">
+                        --
+                    </div>
+
+                </div>
+
+            </section>
+
+            <div id="message"></div>
+
+        </div>
+
+        <footer>
+            ATMOS WEATHER EXPERIENCE | Powered by Open-Meteo
+        </footer>
+
+    </div>
+
+
+    <script>
+
+        const video = document.getElementById("weather-video");
+
+        const windEffect =
+            document.getElementById("wind-effect");
+
+        // Video Files
+
+        const scenes = {
+            winter: "videos/winter.mp4",
+            summer: "videos/summer.mp4",
+            rain: "videos/rain.mp4",
+            wind: "videos/wind.mp4",
+            night: "videos/night.mp4"
+        };
+
+        // Change Video Background
+
+        function changeScene(scene) {
+
+            video.classList.remove("active");
+
+            windEffect.classList.remove("active");
+
+            if (scene === "wind") {
+                windEffect.classList.add("active");
+            }
+
+            if (video.getAttribute("src") === scenes[scene]) {
+                video.classList.add("active");
+                return;
+            }
+
+            video.src = scenes[scene];
+
+            video.load();
+
+            video.oncanplay = function() {
+
+                video.play().then(() => {
+                    video.classList.add("active");
+                }).catch(() => {
+                    document.getElementById("message").innerHTML =
+                        "Click the page to start the background video.";
+                });
+
+            };
+
+            video.onerror = function() {
+
+                video.classList.remove("active");
+
+                document.getElementById("message").innerHTML =
+                    "Video missing. Check your videos folder.";
+
+            };
+
+        }
+
+
+        // Weather Description
+
+        function getCondition(code) {
+
+            if (code === 0) return "Clear Sky";
+
+            if (code <= 3) return "Cloudy";
+
+            if (code === 45 || code === 48) return "Fog";
+
+            if (code >= 51 && code <= 67) return "Rain";
+
+            if (code >= 71 && code <= 77) return "Snow";
+
+            if (code >= 80 && code <= 82) return "Rain Showers";
+
+            if (code >= 85 && code <= 86) return "Snow Showers";
+
+            if (code >= 95) return "Thunderstorm";
+
+            return "Unknown";
+        }
+
+
+        // Wind Direction
+
+        function getDirection(degree) {
+
+            let directions = [
+                "N", "NE", "E", "SE",
+                "S", "SW", "W", "NW"
+            ];
+
+            return directions[
+                Math.round(degree / 45) % 8
+            ];
+        }
+
+
+        // Select Weather Scene
+
+        function selectScene(temp, wind, code, isDay) {
+
+            // Snow
+
+            if (
+                (code >= 71 && code <= 77) ||
+                (code >= 85 && code <= 86) ||
+                temp < 5
+            ) {
+                return "winter";
+            }
+
+            // Rain and Thunderstorm
+
+            if (
+                (code >= 51 && code <= 67) ||
+                (code >= 80 && code <= 82) ||
+                code >= 95
+            ) {
+                return "rain";
+            }
+
+            // Night
+
+            if (isDay === 0) {
+                return "night";
+            }
+
+            // Strong Wind (30 km/h or above)
+
+            if (wind >= 30) {
+                return "wind";
+            }
+
+            // Summer
+
+            if (temp >= 30) {
+                return "summer";
+            }
+
+            return "summer";
+        }
+
+
+        // Get Weather
+
+        async function getWeather() {
+
+            let city =
+                document.getElementById("city").value.trim();
+
+            let message =
+                document.getElementById("message");
+
+            if (city === "") {
+
+                message.innerHTML = "Please enter a city.";
+
+                return;
+            }
+
+            message.innerHTML = "Getting weather data...";
+
+            try {
+
+                // Get City Coordinates
+
+                let geoResponse = await fetch(
+                    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`
+                );
+
+                if (!geoResponse.ok) {
+                    throw new Error("Location service unavailable");
+                }
+
+                let geoData = await geoResponse.json();
+
+                if (!geoData.results || geoData.results.length === 0) {
+
+                    message.innerHTML = "City not found.";
+
+                    return;
+                }
+
+                let place = geoData.results[0];
+
+                let latitude = place.latitude;
+
+                let longitude = place.longitude;
+
+
+                // Get Weather Data
+
+                let weatherResponse = await fetch(
+                    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&timezone=auto`
+                );
+
+                if (!weatherResponse.ok) {
+                    throw new Error("Weather service unavailable");
+                }
+
+                let weatherData = await weatherResponse.json();
+
+                let current = weatherData.current_weather;
+
+                if (!current) {
+                    throw new Error("Weather data unavailable");
+                }
+
+                let temp = current.temperature;
+
+                let wind = current.windspeed;
+
+                let direction = current.winddirection;
+
+                let code = current.weathercode;
+
+                let isDay = current.is_day;
+
+
+                // Update Information
+
+                document.getElementById("location").innerHTML =
+                    place.name + ", " + (place.country || "");
+
+                document.getElementById("temperature").innerHTML =
+                    temp + "<span>°</span>";
+
+                document.getElementById("description").innerHTML =
+                    getCondition(code);
+
+                document.getElementById("wind").innerHTML =
+                    wind + " km/h";
+
+                document.getElementById("direction").innerHTML =
+                    getDirection(direction);
+
+                document.getElementById("condition").innerHTML =
+                    getCondition(code);
+
+
+                // Change Background
+
+                let scene = selectScene(
+                    temp,
+                    wind,
+                    code,
+                    isDay
+                );
+
+                changeScene(scene);
+
+                message.innerHTML =
+                    "Last updated: " +
+                    new Date().toLocaleTimeString();
+
+            }
+
+            catch (error) {
+
+                message.innerHTML =
+                    "Unable to fetch weather. Please try again.";
+
+                console.error(error);
+
+            }
+
+        }
+
+
+        // Press Enter to Search
+
+        document.getElementById("city").addEventListener(
+            "keydown",
+            function(event) {
+
+                if (event.key === "Enter") {
+                    getWeather();
+                }
+
+            }
+        );
+
+    </script>
+
+</body>
+</html>
+
