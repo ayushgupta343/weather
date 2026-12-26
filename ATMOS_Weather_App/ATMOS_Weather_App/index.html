@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <title>ATMOS — Weather</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; margin: 0; }
+    body {
+      min-height: 100vh; color: #fff; overflow-x: hidden;
+      background: #101827; transition: background 1.2s ease;
+    }
+    body[data-scene="winter"] { background: linear-gradient(145deg,#10243d,#456b8a 58%,#9bb7c8); }
+    body[data-scene="rain"] { background: linear-gradient(145deg,#101b2c,#34495e 58%,#647887); }
+    body[data-scene="summer"] { background: linear-gradient(145deg,#1b4565,#4d91b5 52%,#e7a96b); }
+    body[data-scene="wind"] { background: linear-gradient(145deg,#18384c,#58818b 58%,#b0b8a1); }
+    body[data-scene="night"] { background: linear-gradient(145deg,#050914,#101c36 60%,#263a58); }
+
+    #weather-video {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; z-index: -3; opacity: 0;
+      transition: opacity 1.4s ease; pointer-events: none;
+    }
+    #weather-video.visible { opacity: 1; }
+    .video-shade {
+      position: fixed; inset: 0; z-index: -2; pointer-events: none;
+      background: linear-gradient(180deg,rgba(4,10,20,.30),rgba(4,10,20,.48) 48%,rgba(4,10,20,.78));
+    }
+    .ambient {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
+      transition: opacity 1s ease;
+      background: repeating-linear-gradient(164deg,transparent 0 82px,rgba(255,255,255,.13) 83px,transparent 85px);
+      animation: wind-lines 2.4s linear infinite;
+    }
+    .ambient.on { opacity: .5; }
+    @keyframes wind-lines { to { background-position: 240px 100px; } }
+
+    .page {
+      width: min(1120px, calc(100% - 48px)); min-height: 100vh;
+      margin: 0 auto; padding: 30px 0 22px;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    .brand { font-size:25px; font-weight:800; letter-spacing:2px; }
+    .brand span { color:#a8ddff; }
+    .live { color:rgba(255,255,255,.78); font-size:12px; letter-spacing:1.5px; }
+    .search { display:flex; gap:10px; width:min(480px,100%); margin-top:48px; }
+    .search input {
+      min-width:0; flex:1; padding:15px 19px; border-radius:999px;
+      border:1px solid rgba(255,255,255,.32); outline:none;
+      background:rgba(255,255,255,.14); color:#fff; font-size:15px;
+      backdrop-filter:blur(18px);
+    }
+    .search input::placeholder { color:rgba(255,255,255,.72); }
+    .search input:focus { border-color:rgba(255,255,255,.75); }
+    .search button {
+      border:0; border-radius:999px; padding:0 25px; background:#fff;
+      color:#142033; font-weight:700; cursor:pointer; transition:.2s;
+    }
+    .search button:hover { transform:translateY(-1px); background:#dff2ff; }
+    .search button:disabled { opacity:.6; cursor:wait; }
+    main { margin-top:48px; }
+    .place { font-size:clamp(23px,3vw,30px); font-weight:600; }
+    .condition { margin-top:8px; color:rgba(255,255,255,.82); font-size:17px; }
+    .temp { margin:15px 0 0; font-size:clamp(82px,13vw,132px); font-weight:300; letter-spacing:-7px; line-height:1.1; }
+    .temp small { font-size:.37em; vertical-align:top; letter-spacing:0; margin-left:5px; }
+    .feels { color:rgba(255,255,255,.78); margin-top:5px; font-size:14px; }
+    .details { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:42px; }
+    .card {
+      padding:20px; min-height:112px; border-radius:20px;
+      background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.22);
+      backdrop-filter:blur(18px); box-shadow:0 12px 40px rgba(0,0,0,.10);
+    }
+    .label { color:rgba(255,255,255,.76); font-size:13px; }
+    .value { margin-top:12px; font-size:clamp(17px,2vw,23px); font-weight:700; }
+    .subvalue { margin-top:5px; color:rgba(255,255,255,.72); font-size:12px; }
+    #message { min-height:20px; margin-top:16px; color:rgba(255,255,255,.83); font-size:13px; }
+    footer { text-align:center; margin-top:50px; color:rgba(255,255,255,.72); font-size:12px; }
+    @media (max-width:720px) {
+      .page { width:min(100% - 32px,560px); padding-top:22px; }
+      .search { margin-top:34px; }
+      main { margin-top:38px; }
+      .details { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:32px; }
+      .card { padding:16px; min-height:100px; }
+      .temp { letter-spacing:-4px; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+    }
+  </style>
+</head>
+<body data-scene="summer">
+  <video id="weather-video" autoplay muted loop playsinline preload="auto"></video>
+  <div class="video-shade"></div>
+  <div class="ambient" id="wind-overlay"></div>
+
+  <div class="page">
+    <div>
+      <header>
+        <div class="brand">ATMOS<span>.</span></div>
+        <div class="live">LIVE WEATHER</div>
+      </header>
+
+      <form class="search" id="search-form">
+        <input id="city" type="search" placeholder="Search city..." autocomplete="off" aria-label="City name">
+        <button id="search-button" type="submit">Search</button>
+      </form>
+
+      <main aria-live="polite">
+        <div class="place" id="location">Welcome to Atmos</div>
+        <div class="condition" id="description">Search for a city to see its weather</div>
+        <div class="temp" id="temperature">--<small>°C</small></div>
+        <div class="feels" id="feels-like">Feels like --°C</div>
+
+        <section class="details">
+          <article class="card">
+            <div class="label">Wind speed</div>
+            <div class="value" id="wind">-- km/h</div>
+            <div class="subvalue" id="gusts">Gusts -- km/h</div>
+          </article>
+          <article class="card">
+            <div class="label">Wind direction</div>
+            <div class="value" id="direction">--</div>
+            <div class="subvalue" id="degrees">--°</div>
+          </article>
+          <article class="card">
+            <div class="label">Humidity</div>
+            <div class="value" id="humidity">--%</div>
+            <div class="subvalue">Relative humidity</div>
+          </article>
+          <article class="card">
+            <div class="label">Precipitation</div>
+            <div class="value" id="precipitation">-- mm</div>
+            <div class="subvalue" id="scene-name">Scene: --</div>
+          </article>
+        </section>
+        <div id="message" role="status">Enter a city to get started.</div>
+      </main>
+    </div>
+
+    <footer>ATMOS WEATHER EXPERIENCE · Powered by Open-Meteo</footer>
+  </div>
+
+  <script>
+    "use strict";
+
+    const video = document.getElementById("weather-video");
+    const windOverlay = document.getElementById("wind-overlay");
+    const message = document.getElementById("message");
+    const searchButton = document.getElementById("search-button");
+
+    // Add your own MP4 clips to this folder using these exact filenames.
+    const scenes = {
+      winter: "videos/winter.mp4",
+      rain: "videos/rain.mp4",
+      summer: "videos/summer.mp4",
+      wind: "videos/wind.mp4",
+      night: "videos/night.mp4"
+    };
+
+    let activeScene = "";
+    let videoFailedForScene = "";
+
+    function setScene(scene, windSpeed) {
+      document.body.dataset.scene = scene;
+      windOverlay.classList.toggle("on", windSpeed >= 20);
+      document.getElementById("scene-name").textContent =
+        "Scene: " + scene.charAt(0).toUpperCase() + scene.slice(1);
+
+      if (activeScene === scene && video.getAttribute("src")) return;
+      activeScene = scene;
+      video.classList.remove("visible");
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+
+      const source = scenes[scene];
+      videoFailedForScene = "";
+
+      video.oncanplay = async () => {
+        try {
+          await video.play();
+          video.classList.add("visible");
+        } catch {
+          video.classList.remove("visible");
+          message.textContent = "Video autoplay was blocked. The weather background is still active.";
+        }
+      };
+
+      video.onerror = () => {
+        video.classList.remove("visible");
+        videoFailedForScene = scene;
+        message.textContent =
+          "Video clip not added yet — showing the built-in scene background. See videos/README.txt.";
+      };
+
+      video.src = source;
+      video.load();
+    }
+
+    function weatherDescription(code) {
+      if (code === 0) return "Clear sky";
+      if (code === 1) return "Mainly clear";
+      if (code === 2) return "Partly cloudy";
+      if (code === 3) return "Overcast";
+      if (code === 45 || code === 48) return "Fog";
+      if (code >= 51 && code <= 57) return "Drizzle";
+      if (code >= 61 && code <= 67) return "Rain";
+      if (code >= 71 && code <= 77) return "Snow";
+      if (code >= 80 && code <= 82) return "Rain showers";
+      if (code >= 85 && code <= 86) return "Snow showers";
+      if (code === 95 || code === 96 || code === 99) return "Thunderstorm";
+      return "Weather conditions unavailable";
+    }
+
+    function windDirection(degrees) {
+      const points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      return points[Math.round(degrees / 45) % 8];
+    }
+
+    function chooseScene(temp, wind, code, isDay) {
+      // Follow the requested cold-weather visual rule, even if the API reports clear sky.
+      if (temp < 5 || (code >= 71 && code <= 77) || code === 85 || code === 86) {
+        return "winter";
+      }
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) ||
+          code === 95 || code === 96 || code === 99) {
+        return "rain";
+      }
+      if (isDay === 0) return "night";
+      if (wind >= 30) return "wind";
+      if (temp >= 30) return "summer";
+      return "summer";
+    }
+
+    async function getWeather(city) {
+      const query = (city || document.getElementById("city").value).trim();
+      if (!query) {
+        message.textContent = "Please enter a city name.";
+        return;
+      }
+
+      searchButton.disabled = true;
+      searchButton.textContent = "Loading";
+      message.textContent = "Fetching weather for " + query + "...";
+
+      try {
+        const geoUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
+        geoUrl.search = new URLSearchParams({
+          name: query, count: "1", language: "en", format: "json"
+        });
+
+        const geoResponse = await fetch(geoUrl);
+        if (!geoResponse.ok) throw new Error("City search service is unavailable.");
+        const geoData = await geoResponse.json();
+        if (!geoData.results || geoData.results.length === 0) {
+          throw new Error("City not found. Check the spelling and try again.");
+        }
+
+        const place = geoData.results[0];
+        const weatherUrl = new URL("https://api.open-meteo.com/v1/forecast");
+        weatherUrl.search = new URLSearchParams({
+          latitude: String(place.latitude),
+          longitude: String(place.longitude),
+          current: [
+            "temperature_2m", "relative_humidity_2m", "apparent_temperature",
+            "is_day", "precipitation", "weather_code", "wind_speed_10m",
+            "wind_direction_10m", "wind_gusts_10m"
+          ].join(","),
+          timezone: "auto"
+        });
+
+        const weatherResponse = await fetch(weatherUrl);
+        if (!weatherResponse.ok) throw new Error("Weather service is unavailable.");
+        const weatherData = await weatherResponse.json();
+        const current = weatherData.current;
+        if (!current) throw new Error("Current weather data is unavailable.");
+
+        const temp = current.temperature_2m;
+        const wind = current.wind_speed_10m;
+        const direction = current.wind_direction_10m;
+        const code = current.weather_code;
+        const scene = chooseScene(temp, wind, code, current.is_day);
+
+        document.getElementById("location").textContent =
+          [place.name, place.admin1, place.country].filter(Boolean).join(", ");
+        document.getElementById("description").textContent = weatherDescription(code);
+        document.getElementById("temperature").innerHTML =
+          `${Number(temp).toFixed(1)}<small>°C</small>`;
+        document.getElementById("feels-like").textContent =
+          `Feels like ${Number(current.apparent_temperature).toFixed(1)}°C`;
+        document.getElementById("wind").textContent =
+          `${Number(wind).toFixed(1)} km/h`;
+        document.getElementById("direction").textContent = windDirection(direction);
+        document.getElementById("degrees").textContent = `${Math.round(direction)}°`;
+        document.getElementById("gusts").textContent =
+          `Gusts ${Number(current.wind_gusts_10m).toFixed(1)} km/h`;
+        document.getElementById("humidity").textContent =
+          `${Math.round(current.relative_humidity_2m)}%`;
+        document.getElementById("precipitation").textContent =
+          `${Number(current.precipitation).toFixed(1)} mm`;
+
+        setScene(scene, wind);
+        if (videoFailedForScene !== scene) {
+          message.textContent = `Updated ${new Date().toLocaleTimeString()} · Weather data by Open-Meteo`;
+        }
+      } catch (error) {
+        message.textContent = error.message || "Unable to fetch weather. Please try again.";
+      } finally {
+        searchButton.disabled = false;
+        searchButton.textContent = "Search";
+      }
+    }
+
+    document.getElementById("search-form").addEventListener("submit", event => {
+      event.preventDefault();
+      getWeather();
+    });
+
+    // Optional demo city can be entered by the user; no location permission is requested.
+  </script>
+</body>
+</html>
